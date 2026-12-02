@@ -128,8 +128,6 @@
     font-size:.8rem;
     padding:4px 2px;
   }
-  .work .board-head h2{ color:var(--work); }
-  .work .list-col{ border-top:3px solid var(--work); }
   .private .board-head h2{ color:var(--private); }
   .private .list-col{ border-top:3px solid var(--private); }
   .game .board-head h2{ color:var(--game); }
@@ -224,10 +222,6 @@
 <div class="state-banner" id="stateBanner" style="display:none;"><p id="stateMsg"></p></div>
 
 <main id="boards" style="display:none;">
-  <section class="board-section work">
-    <div class="board-head"><h2>Todo(Work)</h2><span class="board-count" id="count-work"></span></div>
-    <div class="lists" id="lists-work"></div>
-  </section>
   <section class="board-section private">
     <div class="board-head"><h2>Todo(Private)</h2><span class="board-count" id="count-private"></span></div>
     <div class="lists" id="lists-private"></div>
@@ -267,7 +261,6 @@
 
 <script>
 const BOARDS = [
-  { key:'work',    name:'Todo(Work)',    id:'6aa1903912cb203c92646c2a' },
   { key:'private',  name:'Todo(Private)', id:'6aa209dba4862f5381f8eb05' },
   { key:'game',     name:'Game',          id:'6aa209e91fd3b8dc83c266e1' },
 ];
