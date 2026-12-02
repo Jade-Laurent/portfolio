@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdownビューア</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+    background: #f5f4f0;
+    color: #1a1a1a;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    gap: 12px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+  .back-link {
+    font-size: 12px;
+    color: #888;
+    text-decoration: none;
+  }
+  .back-link:hover { color: #555; }
+  h1 {
+    font-size: 13px;
+    font-weight: 500;
+    color: #888;
+    letter-spacing: 0.08em;
+  }
+  .actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    font: inherit;
+    font-size: 12px;
+    padding: 6px 12px;
+    border: 1px solid #d6d3cc;
+    background: #fff;
+    border-radius: 6px;
+    cursor: pointer;
+    color: #444;
+  }
+  button:hover { background: #efede8; }
+
+  .panes {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: var(--split, 50%) 12px minmax(0, 1fr);
+  }
+  .divider {
+    cursor: col-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  .divider::before {
+    content: "";
+    width: 4px;
+    height: 40px;
+    border-radius: 2px;
+    background: #d6d3cc;
+    transition: background .15s;
+  }
+  .divider:hover::before, body.dragging .divider::before { background: #9e9a92; }
+  body.dragging { cursor: col-resize; user-select: none; }
+  body.dragging .pane { pointer-events: none; }
+  .pane {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid #e2dfd8;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .pane-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #888;
+    padding: 6px 12px;
+    border-bottom: 1px solid #eee;
+    background: #fbfaf7;
+  }
+  textarea {
+    flex: 1;
+    border: none;
+    outline: none;
+    resize: none;
+    padding: 12px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, "BIZ UDGothic", monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #222;
+  }
+  .preview {
+    flex: 1;
+    overflow: auto;
+    padding: 16px 20px;
+    line-height: 1.75;
+    font-size: 14px;
+  }
+
+  /* プレビューの見た目 */
+  .preview > *:first-child { margin-top: 0; }
+  .preview h1, .preview h2, .preview h3, .preview h4, .preview h5, .preview h6 {
+    margin: 1.4em 0 .6em; line-height: 1.35; font-weight: 700; color: #1a1a1a;
+    letter-spacing: normal;
+  }
+  .preview h1 { font-size: 1.7em; padding-bottom: .3em; border-bottom: 1px solid #e5e2db; }
+  .preview h2 { font-size: 1.4em; padding-bottom: .25em; border-bottom: 1px solid #eee; }
+  .preview h3 { font-size: 1.2em; }
+  .preview h4 { font-size: 1.05em; }
+  .preview p, .preview ul, .preview ol, .preview blockquote, .preview pre, .preview table { margin: 0 0 1em; }
+  .preview ul, .preview ol { padding-left: 1.6em; }
+  .preview li + li { margin-top: .2em; }
+  .preview li > input[type="checkbox"] { margin-right: .4em; }
+  .preview a { color: #2f6db5; }
+  .preview code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: .9em;
+    background: #f1efea;
+    padding: .15em .35em;
+    border-radius: 4px;
+  }
+  .preview pre {
+    background: #2b2a28;
+    color: #f2efe9;
+    padding: 12px 14px;
+    border-radius: 6px;
+    overflow: auto;
+  }
+  .preview pre code { background: none; padding: 0; color: inherit; font-size: 12.5px; }
+  .preview blockquote {
+    border-left: 4px solid #d6d3cc;
+    padding: .2em 1em;
+    color: #666;
+  }
+  .preview table { border-collapse: collapse; display: block; overflow: auto; }
+  .preview th, .preview td { border: 1px solid #ddd; padding: 6px 12px; }
+  .preview th { background: #f6f4ef; }
+  .preview hr { border: none; border-top: 1px solid #ddd; margin: 1.5em 0; }
+  .preview img { max-width: 100%; }
+  .empty { color: #aaa; font-size: 13px; }
+
+  @media (max-width: 760px) {
+    .divider { display: none; }
+    .panes {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 12px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <a class="back-link" href="../index.html">← TOPへ戻る</a>
+  <h1>Markdownビューア</h1>
+  <div class="actions">
+    <button id="clearBtn">クリア</button>
+  </div>
+</header>
+
+<div class="panes">
+  <section class="pane pane-edit">
+    <div class="pane-label">Markdown(ここに貼り付け)</div>
+    <textarea id="src" spellcheck="false" placeholder="# 見出し&#10;&#10;ここにMarkdownを貼り付けると右側にプレビューが表示されます。"></textarea>
+  </section>
+  <div class="divider" id="divider" title="ドラッグで幅を調整(ダブルクリックで元に戻す)"></div>
+  <section class="pane pane-preview">
+    <div class="pane-label">プレビュー</div>
+    <div class="preview" id="preview"></div>
+  </section>
+</div>
+
+<script>
+const STORAGE_KEY = 'md_viewer_text_v1';
+const src = document.getElementById('src');
+const preview = document.getElementById('preview');
+
+marked.setOptions({ gfm: true, breaks: true });
+
+// プレビュー内のリンクは別タブで開く
+DOMPurify.addHook('afterSanitizeAttributes', node => {
+  if (node.tagName === 'A' && node.getAttribute('href')) {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+
+function render() {
+  const text = src.value;
+  if (!text.trim()) {
+    preview.innerHTML = '<p class="empty">プレビューはここに表示されます。</p>';
+  } else {
+    preview.innerHTML = DOMPurify.sanitize(marked.parse(text));
+  }
+  try { localStorage.setItem(STORAGE_KEY, text); } catch (e) {}
+}
+
+let timer = null;
+src.addEventListener('input', () => {
+  clearTimeout(timer);
+  timer = setTimeout(render, 120);
+});
+
+// Tabキーでインデント
+src.addEventListener('keydown', e => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = src.selectionStart, t = src.selectionEnd;
+    src.setRangeText('  ', s, t, 'end');
+    render();
+  }
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (src.value && !confirm('入力内容をクリアしますか？')) return;
+  src.value = '';
+  render();
+  src.focus();
+});
+
+// 左右の配分調整
+const SPLIT_KEY = 'md_viewer_split_v1';
+const panes = document.querySelector('.panes');
+const divider = document.getElementById('divider');
+
+function setSplit(pct) {
+  pct = Math.min(85, Math.max(15, pct));
+  panes.style.setProperty('--split', pct + '%');
+  return pct;
+}
+
+divider.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  divider.setPointerCapture(e.pointerId);
+  document.body.classList.add('dragging');
+});
+divider.addEventListener('pointermove', e => {
+  if (!divider.hasPointerCapture(e.pointerId)) return;
+  const rect = panes.getBoundingClientRect();
+  setSplit((e.clientX - rect.left) / rect.width * 100);
+});
+function endDrag(e) {
+  if (!document.body.classList.contains('dragging')) return;
+  document.body.classList.remove('dragging');
+  try { localStorage.setItem(SPLIT_KEY, panes.style.getPropertyValue('--split')); } catch (err) {}
+}
+divider.addEventListener('pointerup', endDrag);
+divider.addEventListener('pointercancel', endDrag);
+divider.addEventListener('dblclick', () => {
+  setSplit(50);
+  try { localStorage.removeItem(SPLIT_KEY); } catch (e) {}
+});
+
+try {
+  const saved = parseFloat(localStorage.getItem(SPLIT_KEY));
+  if (!isNaN(saved)) setSplit(saved);
+} catch (e) {}
+
+try { src.value = localStorage.getItem(STORAGE_KEY) || ''; } catch (e) {}
+render();
+</script>
+
+</body>
+</html>
