@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表からMarkdown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* layout idea: 上に入力表、下にMD出力。出力は常に最新で、ワンクリックでコピー */
+:root {
+  --bg: #f6f7f4;
+  --surface: #ffffff;
+  --ink: #1d2421;
+  --muted: #66716b;
+  --line: #d9dfd9;
+  --accent: #1f6f5c;
+  --accent-ink: #ffffff;
+  --code-bg: #14201c;
+  --code-ink: #dff3e9;
+  --font-body: "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121714; --surface: #1a211d; --ink: #e6ece8; --muted: #93a09a;
+    --line: #2d3832; --accent: #4fc3a1; --accent-ink: #08140f;
+    --code-bg: #0b100d; --code-ink: #cfeadb; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121714; --surface: #1a211d; --ink: #e6ece8; --muted: #93a09a;
+  --line: #2d3832; --accent: #4fc3a1; --accent-ink: #08140f;
+  --code-bg: #0b100d; --code-ink: #cfeadb; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); line-height: 1.6; }
+main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 20px; }
+h1 { font-size: 1.35rem; margin: 0; text-wrap: balance; }
+.lead { color: var(--muted); margin: 4px 0 0; font-size: .9rem; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.bar h2 { font-size: 1rem; margin: 0; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+button, select { font: inherit; font-size: .85rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover, select:hover { border-color: var(--accent); }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; padding: 7px 18px; }
+button.primary:hover { filter: brightness(1.08); }
+.scroll { overflow-x: auto; padding-bottom: 4px; }
+table.grid { border-collapse: collapse; table-layout: fixed; }
+.grid th, .grid td { border: 1px solid var(--line); padding: 0; vertical-align: top; position: relative; }
+.grid th { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.grid td.ctl, .grid th.ctl { background: var(--bg); text-align: center; vertical-align: middle; }
+.grid input, .grid textarea { display: block; width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: .9rem; line-height: 1.5; padding: 7px 10px; }
+.grid textarea { resize: none; overflow: auto; }
+.grid th input { font-weight: 700; }
+.grid input:focus, .grid textarea:focus { background: color-mix(in srgb, var(--accent) 8%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
+.colctl { display: flex; gap: 4px; padding: 4px 6px; border-top: 1px solid var(--line); background: var(--bg); }
+.colctl select { flex: 1; padding: 2px 4px; font-size: .75rem; min-width: 0; }
+.colctl button { padding: 2px 8px; font-size: .75rem; white-space: nowrap; }
+.x { border: 0; background: transparent; color: var(--muted); padding: 4px 8px; font-size: 1rem; line-height: 1; }
+.x:hover { color: #c0392b; }
+.chandle { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; touch-action: none; z-index: 2; }
+.rhandle { position: absolute; left: 0; bottom: -4px; width: 100%; height: 9px; cursor: row-resize; touch-action: none; z-index: 2; }
+.chandle:hover, .rhandle:hover, .chandle.on, .rhandle.on { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.opts { display: flex; flex-wrap: wrap; gap: 16px; font-size: .85rem; color: var(--muted); }
+.opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.note { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: .9rem; line-height: 1.6; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.paste { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: .85rem; color: var(--ink); background: var(--bg); border: 1px dashed var(--line); border-radius: 6px; padding: 8px 10px; }
+.out { background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 14px 16px; margin: 0; font-family: var(--font-mono); font-size: .85rem; line-height: 1.55; white-space: pre; overflow-x: auto; min-height: 80px; font-variant-numeric: tabular-nums; }
+.status { font-size: .8rem; color: var(--accent); min-height: 1.2em; }
+.hint { font-size: .8rem; color: var(--muted); margin: 0; }
+.back-link { font-size: .8rem; color: var(--muted); text-decoration: none; }
+.back-link:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <a class="back-link" href="../index.html">← TOPへ戻る</a>
+    <h1>表からMarkdown</h1>
+    <p class="lead">下の表に入力すると、Markdownの表が自動で出来上がります。コピーしてそのまま貼り付けてください。</p>
+  </header>
+
+  <section aria-labelledby="in-h">
+    <div class="bar">
+      <h2 id="in-h">入力</h2>
+      <div class="btns">
+        <button type="button" id="addRow">行を追加</button>
+        <button type="button" id="addCol">列を追加</button>
+        <button type="button" id="resetSize">幅・高さを初期化</button>
+        <button type="button" id="clearAll">全部クリア</button>
+      </div>
+    </div>
+    <p class="hint">列の幅は見出しセルの右端、行の高さは右端の灰色の列の下端をドラッグして変えられます。セル内で改行するには Shift+Enter を押します。</p>
+    <div class="scroll"><table class="grid" id="grid"></table></div>
+    <label for="note" class="hint">表の下のメモ・注釈(空なら出力に含めません)</label>
+    <textarea id="note" class="note" rows="3" placeholder="例: ※金額は税込です。"></textarea>
+    <div class="opts">
+      <label><input type="checkbox" id="pad" checked> 列幅をそろえて整形</label>
+      <label><input type="checkbox" id="wrap" checked> MDコードブロック(```)で囲む</label>
+    </div>
+    <label for="paste" class="hint">Excel・スプレッドシートからコピーした範囲をここに貼り付けると、表に取り込みます(1行目が見出し)。</label>
+    <textarea id="paste" class="paste" placeholder="ここにセル範囲を貼り付け"></textarea>
+  </section>
+
+  <section aria-labelledby="out-h">
+    <div class="bar">
+      <h2 id="out-h">出力(Markdown)</h2>
+      <button type="button" class="primary" id="copy">コピー</button>
+    </div>
+    <pre class="out" id="out" aria-live="polite"></pre>
+    <div class="status" id="status" role="status"></div>
+    <p class="hint">セル内の「|」は自動でエスケープし、改行は &lt;br&gt; に変換します。入力内容はこのページ内だけで処理され、送信されません。</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var DEF_W = 160, DEF_H = 38, MIN_W = 70, MIN_H = 34, CTL_W = 36;
+  var state = {
+    heads: ["項目", "内容", "備考"],
+    aligns: ["left", "left", "left"],
+    rows: [["例1", "ここに入力", ""], ["例2", "", ""]],
+    widths: [],
+    heights: []
+  };
+  var grid = document.getElementById("grid");
+  var out = document.getElementById("out");
+  var status = document.getElementById("status");
+  var padEl = document.getElementById("pad");
+  var wrapEl = document.getElementById("wrap");
+  var colEls = [];
+
+  function esc(s) {
+    return String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+  }
+  function width(s) {
+    var w = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      w += (c > 0x7f && !(c >= 0xff61 && c <= 0xff9f)) ? 2 : 1;
+    }
+    return w;
+  }
+  function padTo(s, w, align) {
+    var gap = Math.max(0, w - width(s));
+    if (align === "right") return " ".repeat(gap) + s;
+    if (align === "center") { var l = Math.floor(gap / 2); return " ".repeat(l) + s + " ".repeat(gap - l); }
+    return s + " ".repeat(gap);
+  }
+  function sep(w, align) {
+    var n = Math.max(3, w);
+    if (align === "center") return ":" + "-".repeat(n - 2) + ":";
+    if (align === "right") return "-".repeat(n - 1) + ":";
+    return ":" + "-".repeat(n - 1);
+  }
+
+  function build() {
+    var n = state.heads.length;
+    var nice = padEl.checked;
+    var heads = state.heads.map(esc);
+    var rows = state.rows
+      .filter(function (r) { return r.some(function (c) { return c.trim() !== ""; }); })
+      .map(function (r) { return r.map(esc); });
+    var widths = [];
+    for (var c = 0; c < n; c++) {
+      var w = 3;
+      if (nice) {
+        w = Math.max(w, width(heads[c]));
+        rows.forEach(function (r) { w = Math.max(w, width(r[c])); });
+      }
+      widths.push(w);
+    }
+    function line(cells) {
+      return "| " + cells.map(function (s, c) { return nice ? padTo(s, widths[c], state.aligns[c]) : s; }).join(" | ") + " |";
+    }
+    var lines = [line(heads)];
+    lines.push("| " + widths.map(function (w, c) { return nice ? sep(w, state.aligns[c]) : sep(3, state.aligns[c]); }).join(" | ") + " |");
+    rows.forEach(function (r) { lines.push(line(r)); });
+    var md = lines.join("\n");
+    var note = document.getElementById("note").value.replace(/\s+$/, "");
+    if (note.trim() !== "") md += "\n\n" + note.replace(/\r\n?/g, "\n");
+    return wrapEl.checked ? "```md\n" + md + "\n```" : md;
+  }
+
+  function refresh() { out.textContent = build(); }
+
+  function normalizeSizes() {
+    state.widths.length = state.heads.length;
+    state.heights.length = state.rows.length;
+    for (var c = 0; c < state.heads.length; c++) if (!state.widths[c]) state.widths[c] = DEF_W;
+    for (var r = 0; r < state.rows.length; r++) if (!state.heights[r]) state.heights[r] = DEF_H;
+  }
+  function applyWidths() {
+    var total = CTL_W;
+    state.widths.forEach(function (w, c) { if (colEls[c]) colEls[c].style.width = w + "px"; total += w; });
+    grid.style.width = total + "px";
+  }
+  function applyRowHeight(r) {
+    var tr = grid.tBodies[0] && grid.tBodies[0].rows[r];
+    if (!tr) return;
+    var h = state.heights[r] + "px";
+    var tas = tr.querySelectorAll("textarea");
+    for (var i = 0; i < tas.length; i++) tas[i].style.height = h;
+  }
+  function fitRows() {
+    state.rows.forEach(function (row, r) {
+      var tr = grid.tBodies[0].rows[r];
+      var tas = tr.querySelectorAll("textarea");
+      var need = state.heights[r];
+      for (var i = 0; i < tas.length; i++) {
+        tas[i].style.height = "0px";
+        need = Math.max(need, tas[i].scrollHeight);
+      }
+      state.heights[r] = need;
+      applyRowHeight(r);
+    });
+  }
+
+  function startDrag(handle, e, onMove) {
+    e.preventDefault();
+    handle.classList.add("on");
+    try { handle.setPointerCapture(e.pointerId); } catch (x) {}
+    function move(ev) { onMove(ev); }
+    function up() {
+      handle.classList.remove("on");
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+    }
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  }
+
+  function render() {
+    normalizeSizes();
+    grid.innerHTML = "";
+    colEls = [];
+    var n = state.heads.length;
+
+    var cg = document.createElement("colgroup");
+    for (var k = 0; k < n; k++) { var col = document.createElement("col"); cg.appendChild(col); colEls.push(col); }
+    var ccol = document.createElement("col"); ccol.style.width = CTL_W + "px"; cg.appendChild(ccol);
+    grid.appendChild(cg);
+
+    var thead = document.createElement("thead");
+    var hr = document.createElement("tr");
+    state.heads.forEach(function (h, c) {
+      var th = document.createElement("th");
+      var inp = document.createElement("input");
+      inp.id = "h" + c; inp.value = h; inp.setAttribute("aria-label", (c + 1) + "列目の見出し");
+      inp.addEventListener("input", function () { state.heads[c] = inp.value; refresh(); });
+      th.appendChild(inp);
+      var ctl = document.createElement("div"); ctl.className = "colctl";
+      var sel = document.createElement("select"); sel.id = "a" + c; sel.setAttribute("aria-label", (c + 1) + "列目の配置");
+      [["left", "左寄せ"], ["center", "中央"], ["right", "右寄せ"]].forEach(function (o) {
+        var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1];
+        if (state.aligns[c] === o[0]) op.selected = true; sel.appendChild(op);
+      });
+      sel.addEventListener("change", function () { state.aligns[c] = sel.value; refresh(); });
+      ctl.appendChild(sel);
+      if (n > 1) {
+        var del = document.createElement("button"); del.type = "button"; del.textContent = "削除";
+        del.setAttribute("aria-label", (c + 1) + "列目を削除");
+        del.addEventListener("click", function () {
+          state.heads.splice(c, 1); state.aligns.splice(c, 1); state.widths.splice(c, 1);
+          state.rows.forEach(function (r) { r.splice(c, 1); });
+          render(); refresh();
+        });
+        ctl.appendChild(del);
+      }
+      th.appendChild(ctl);
+      var ch = document.createElement("div"); ch.className = "chandle";
+      ch.setAttribute("role", "separator"); ch.setAttribute("aria-label", (c + 1) + "列目の幅を変える");
+      ch.addEventListener("pointerdown", function (e) {
+        var x0 = e.clientX, w0 = state.widths[c];
+        startDrag(ch, e, function (ev) {
+          state.widths[c] = Math.max(MIN_W, Math.round(w0 + ev.clientX - x0));
+          applyWidths();
+        });
+      });
+      th.appendChild(ch);
+      hr.appendChild(th);
+    });
+    var corner = document.createElement("th"); corner.className = "ctl"; hr.appendChild(corner);
+    thead.appendChild(hr); grid.appendChild(thead);
+
+    var tbody = document.createElement("tbody");
+    state.rows.forEach(function (row, r) {
+      var tr = document.createElement("tr");
+      row.forEach(function (v, c) {
+        var td = document.createElement("td");
+        var ta = document.createElement("textarea");
+        ta.id = "c" + r + "_" + c; ta.value = v; ta.setAttribute("aria-label", (r + 1) + "行目 " + (c + 1) + "列目");
+        ta.addEventListener("input", function () {
+          state.rows[r][c] = ta.value;
+          if (ta.scrollHeight > state.heights[r] + 1) { state.heights[r] = ta.scrollHeight; applyRowHeight(r); }
+          refresh();
+        });
+        ta.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            if (r === state.rows.length - 1) { addRow(); }
+            var next = document.getElementById("c" + (r + 1) + "_" + c);
+            if (next) next.focus();
+          }
+        });
+        td.appendChild(ta); tr.appendChild(td);
+      });
+      var tdc = document.createElement("td"); tdc.className = "ctl";
+      if (state.rows.length > 1) {
+        var x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "×";
+        x.setAttribute("aria-label", (r + 1) + "行目を削除");
+        x.addEventListener("click", function () { state.rows.splice(r, 1); state.heights.splice(r, 1); render(); refresh(); });
+        tdc.appendChild(x);
+      }
+      var rh = document.createElement("div"); rh.className = "rhandle";
+      rh.setAttribute("role", "separator"); rh.setAttribute("aria-label", (r + 1) + "行目の高さを変える");
+      rh.addEventListener("pointerdown", function (e) {
+        var y0 = e.clientY, h0 = state.heights[r];
+        startDrag(rh, e, function (ev) {
+          state.heights[r] = Math.max(MIN_H, Math.round(h0 + ev.clientY - y0));
+          applyRowHeight(r);
+        });
+      });
+      tdc.appendChild(rh);
+      tr.appendChild(tdc); tbody.appendChild(tr);
+    });
+    grid.appendChild(tbody);
+    applyWidths();
+    fitRows();
+  }
+
+  function addRow() {
+    state.rows.push(state.heads.map(function () { return ""; }));
+    render(); refresh();
+  }
+  document.getElementById("addRow").addEventListener("click", function () {
+    addRow();
+    var f = document.getElementById("c" + (state.rows.length - 1) + "_0"); if (f) f.focus();
+  });
+  document.getElementById("addCol").addEventListener("click", function () {
+    state.heads.push("列" + (state.heads.length + 1)); state.aligns.push("left");
+    state.rows.forEach(function (r) { r.push(""); });
+    render(); refresh();
+  });
+  document.getElementById("resetSize").addEventListener("click", function () {
+    state.widths = []; state.heights = [];
+    render();
+  });
+  document.getElementById("clearAll").addEventListener("click", function () {
+    state.heads = state.heads.map(function () { return ""; });
+    state.rows = [state.heads.map(function () { return ""; })];
+    state.heights = [];
+    render(); refresh();
+  });
+  document.getElementById("note").addEventListener("input", refresh);
+  padEl.addEventListener("change", refresh);
+  wrapEl.addEventListener("change", refresh);
+
+  document.getElementById("paste").addEventListener("input", function (e) {
+    var t = e.target.value.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    if (!t) return;
+    var data = t.split("\n").map(function (l) { return l.split("\t"); });
+    var n = Math.max.apply(null, data.map(function (r) { return r.length; }));
+    data = data.map(function (r) { while (r.length < n) r.push(""); return r; });
+    state.heads = data[0];
+    state.aligns = data[0].map(function () { return "left"; });
+    state.rows = data.length > 1 ? data.slice(1) : [data[0].map(function () { return ""; })];
+    state.widths = []; state.heights = [];
+    e.target.value = "";
+    render(); refresh();
+  });
+
+  var timer;
+  function say(msg) { status.textContent = msg; clearTimeout(timer); timer = setTimeout(function () { status.textContent = ""; }, 2500); }
+  document.getElementById("copy").addEventListener("click", function () {
+    var text = out.textContent;
+    function fallback() {
+      var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      if (ok) { say("コピーしました"); return; }
+      var r = document.createRange(); r.selectNodeContents(out);
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      say("自動コピーできませんでした。選択済みなので Ctrl/Cmd+C でコピーしてください");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { say("コピーしました"); }, fallback);
+    } else { fallback(); }
+  });
+
+  render(); refresh();
+})();
+</script>
+</body>
+</html>
