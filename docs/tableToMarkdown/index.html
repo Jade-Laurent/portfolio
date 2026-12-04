@@ -101,7 +101,7 @@ table.grid { border-collapse: collapse; table-layout: fixed; }
     <label for="note" class="hint">表の下のメモ・注釈(空なら出力に含めません)</label>
     <textarea id="note" class="note" rows="3" placeholder="例: ※金額は税込です。"></textarea>
     <div class="opts">
-      <label><input type="checkbox" id="pad" checked> 列幅をそろえて整形</label>
+      <label><input type="checkbox" id="pad"> 列幅をそろえて整形</label>
       <label><input type="checkbox" id="wrap" checked> MDコードブロック(```)で囲む</label>
     </div>
     <label for="paste" class="hint">Excel・スプレッドシートからコピーした範囲をここに貼り付けると、表に取り込みます(1行目が見出し)。</label>
@@ -157,7 +157,7 @@ table.grid { border-collapse: collapse; table-layout: fixed; }
     var n = Math.max(3, w);
     if (align === "center") return ":" + "-".repeat(n - 2) + ":";
     if (align === "right") return "-".repeat(n - 1) + ":";
-    return ":" + "-".repeat(n - 1);
+    return "-".repeat(n);
   }
 
   function build() {
@@ -185,7 +185,11 @@ table.grid { border-collapse: collapse; table-layout: fixed; }
     var md = lines.join("\n");
     var note = document.getElementById("note").value.replace(/\s+$/, "");
     if (note.trim() !== "") md += "\n\n" + note.replace(/\r\n?/g, "\n");
-    return wrapEl.checked ? "```md\n" + md + "\n```" : md;
+    if (!wrapEl.checked) return md;
+    // セル内に ``` があってもコードブロックが途中で閉じないよう、フェンスを長くする
+    var fence = "```";
+    (md.match(/`{3,}/g) || []).forEach(function (r) { if (r.length >= fence.length) fence = "`".repeat(r.length + 1); });
+    return fence + "md\n" + md + "\n" + fence;
   }
 
   function refresh() { out.textContent = build(); }
